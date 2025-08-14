@@ -1419,11 +1419,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "D:\\C#\\2025\\Facebook\\CheckLiveBot\\CheckLiveBot.csproj",
+      "projectUniqueName": "D:\\CSharp\\2025\\Facebook\\CheckLiveBot\\CheckLiveBot.csproj",
       "projectName": "CheckLiveBot",
-      "projectPath": "D:\\C#\\2025\\Facebook\\CheckLiveBot\\CheckLiveBot.csproj",
+      "projectPath": "D:\\CSharp\\2025\\Facebook\\CheckLiveBot\\CheckLiveBot.csproj",
       "packagesPath": "C:\\Users\\Admin\\.nuget\\packages\\",
-      "outputPath": "D:\\C#\\2025\\Facebook\\CheckLiveBot\\obj\\",
+      "outputPath": "D:\\CSharp\\2025\\Facebook\\CheckLiveBot\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
