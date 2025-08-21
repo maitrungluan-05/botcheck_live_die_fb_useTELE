@@ -16,7 +16,7 @@ namespace CheckLiveBot
         private static MessageHandler? _messageHandler;
         private static CallbackQueryHandler? _callbackHandler;
 
-        private static readonly string BotToken = "7800093477:AAEIWI_Wk7JAaPupZ7Zkhvgf7HetOFESkrY";
+        private static readonly string BotToken = "Nhập Token ở đây nè ô cố";
 
 
         static async Task Main(string[] args)
