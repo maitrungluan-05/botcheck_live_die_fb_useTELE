@@ -43,7 +43,7 @@ namespace CheckLiveBot
                 return "error";
             }
 
-            return null;
+            return "unknown";
         }
 
     }

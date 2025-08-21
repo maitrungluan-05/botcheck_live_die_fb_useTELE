@@ -9,14 +9,15 @@ namespace CheckLiveBot
 {
     internal class Program
     {
-        private static ITelegramBotClient _botClient;
-        private static CancellationTokenSource _cts;
-        private static DatabaseService _databaseService;
-        private static AuthorizationService _authService;
-        private static MessageHandler _messageHandler;
-        private static CallbackQueryHandler _callbackHandler;
+        private static ITelegramBotClient? _botClient;
+        private static CancellationTokenSource? _cts;
+        private static DatabaseService? _databaseService;
+        private static AuthorizationService? _authService;
+        private static MessageHandler? _messageHandler;
+        private static CallbackQueryHandler? _callbackHandler;
 
-        private static readonly string BotToken = "";
+        private static readonly string BotToken = "7800093477:AAEIWI_Wk7JAaPupZ7Zkhvgf7HetOFESkrY";
+
 
         static async Task Main(string[] args)
         {
@@ -48,9 +49,15 @@ namespace CheckLiveBot
             try
             {
                 if (update.Type == UpdateType.Message && update.Message?.Text != null)
-                    await _messageHandler.ProcessAsync(bot, update.Message, ct);
+                {
+                    if (_messageHandler != null)
+                        await _messageHandler.ProcessAsync(bot, update.Message, ct);
+                }
                 else if (update.Type == UpdateType.CallbackQuery && update.CallbackQuery != null)
-                    await _callbackHandler.ProcessAsync(bot, update.CallbackQuery, ct);
+                {
+                    if (_callbackHandler != null)
+                        await _callbackHandler.ProcessAsync(bot, update.CallbackQuery, ct);
+                }
             }
             catch (Exception ex)
             {
