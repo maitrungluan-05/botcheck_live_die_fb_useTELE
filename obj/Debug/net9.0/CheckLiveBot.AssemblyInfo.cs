@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("CheckLiveBot")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e04431edeb58a173b08bf40fa4a22ab3543a3e5c")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+728159b606996a318df2b2a77d29c3fcf7a5e2d3")]
 [assembly: System.Reflection.AssemblyProductAttribute("CheckLiveBot")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CheckLiveBot")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
