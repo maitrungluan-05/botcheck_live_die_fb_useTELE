@@ -2,10 +2,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using System.Net;                 // WebUtility.HtmlEncode
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
-using System.Text.RegularExpressions; // <-- thêm
-
 using Telegram.Bot;
 using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
@@ -14,16 +14,17 @@ namespace CheckLiveBot
 {
     public static class CommandHandler
     {
+        // ========== MENU / HELP ==========
         public static async Task SendWelcomeMenuAsync(ITelegramBotClient bot, long chatId, string userName, CancellationToken ct)
         {
             var welcomeText =
-                $"🎯 <b>Chào mừng {System.Net.WebUtility.HtmlEncode(userName)}!</b>\n\n" +
+                $"🎯 <b>Chào mừng {WebUtility.HtmlEncode(userName)}!</b>\n\n" +
                 "Bot này giúp bạn <b>theo dõi trạng thái UID Facebook</b>.\n" +
-                "Bạn có thể thêm UID và xem trạng thái LIVE/DEAD được cập nhật tự động.\n\n" +
+                "Bạn có thể thêm UID và xem trạng thái LIVE/DIE được cập nhật tự động.\n\n" +
                 "📱 <b>Tính năng:</b>\n" +
                 "• Thêm UID vào danh sách theo dõi\n" +
                 "• Xem danh sách UID đang theo dõi\n" +
-                "• Xem thống kê LIVE/DEAD\n" +
+                "• Xem thống kê LIVE/DIE\n" +
                 "• Xem hướng dẫn sử dụng\n\n" +
                 "Hãy chọn một tùy chọn bên dưới để bắt đầu:";
 
@@ -60,9 +61,115 @@ namespace CheckLiveBot
             await bot.SendMessage(chatId, text, parseMode: ParseMode.Html, cancellationToken: ct);
         }
 
-        // --------- HÀM MỚI: Tách ID/username từ input (id/username/link) ----------
-        // Nhận: id / username / link (www, m., fb.com, profile.php?id=..., people/.../ID, v.v.)
-        // Trả: khóa để check (ưu tiên numeric id; nếu không có thì trả về username)
+        // ========== TIỆN ÍCH HIỂN THỊ ==========
+        private static string BuildFbLink(string key)
+        {
+            // Hỗ trợ cả id số và username
+            return Regex.IsMatch(key ?? "", @"^\d+$")
+                ? $"https://www.facebook.com/profile.php?id={key}"
+                : $"https://www.facebook.com/{key}";
+        }
+
+        private static string FormatDuration(TimeSpan t)
+        {
+            if (t.TotalMinutes < 1) return "vừa xong";
+            var parts = new List<string>();
+            if (t.Days > 0) parts.Add($"{t.Days} ngày");
+            if (t.Hours > 0) parts.Add($"{t.Hours} giờ");
+            if (t.Minutes > 0) parts.Add($"{t.Minutes} phút");
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>
+        /// Gửi thông báo khi UID chuyển từ DIE → LIVE (hồi sinh).
+        /// </summary>
+        private static async Task SendDieToLiveNoticeAsync(
+            ITelegramBotClient bot,
+            long chatId,
+            string uid,
+            string note,
+            string price,
+            DateTime? lastStatusChangeUtc,
+            CancellationToken ct)
+        {
+            var fbLink = BuildFbLink(uid);
+            // Lưu ý: nếu DB set LastStatusChange tại THỜI ĐIỂM đổi trạng thái,
+            // phép trừ dưới đây sẽ ~ "vừa xong". Muốn biết "đã DIE trong bao lâu"
+            // thì cần lưu thêm mốc bắt đầu DIE.
+            var diedFor = lastStatusChangeUtc.HasValue
+                ? FormatDuration(DateTime.UtcNow - lastStatusChangeUtc.Value)
+                : "không rõ";
+
+            var text =
+                $"💚 <b>UID <a href=\"{fbLink}\">{WebUtility.HtmlEncode(uid)}</a> đã HỒI SINH (LIVE)!</b>\n\n" +
+                $"📝 <b>Ghi chú:</b> {WebUtility.HtmlEncode(note ?? "")}\n" +
+                $"💰 <b>Giá:</b> {WebUtility.HtmlEncode(price ?? "")}\n" +
+                $"📡 <b>Trạng thái:</b> ❌ DIE ➜ ✅ <b>LIVE</b>\n" +
+                $"⌛️ <b>Đã DIE trong:</b> {diedFor}\n" +
+                $"⏱ <b>Hồi sinh lúc:</b> {DateTime.UtcNow:MM/dd HH:mm} UTC\n" +
+                $"🔗 <i>Nhấn vào UID để mở Facebook</i>";
+
+            var keyboard = new InlineKeyboardMarkup(new[]
+            {
+                new[]
+                {
+                    InlineKeyboardButton.WithUrl("🔗 Mở Facebook", fbLink),
+                    InlineKeyboardButton.WithCallbackData("🔁 Recheck", $"recheck:{uid}")
+                },
+                new[]
+                {
+                    InlineKeyboardButton.WithCallbackData("✏️ Sửa ghi chú/giá", $"edit:{uid}"),
+                    InlineKeyboardButton.WithCallbackData("🗑 Xoá UID", $"del:{uid}")
+                }
+            });
+
+            await bot.SendMessage(chatId, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: ct);
+        }
+
+        /// <summary>
+        /// Gửi thông báo khi UID chuyển từ LIVE → DIE.
+        /// </summary>
+        private static async Task SendLiveToDieNoticeAsync(
+            ITelegramBotClient bot,
+            long chatId,
+            string uid,
+            string note,
+            string price,
+            DateTime? lastStatusChangeUtc,
+            CancellationToken ct)
+        {
+            var fbLink = BuildFbLink(uid);
+            var liveFor = lastStatusChangeUtc.HasValue
+                ? FormatDuration(DateTime.UtcNow - lastStatusChangeUtc.Value)
+                : "không rõ";
+
+            var text =
+                $"🖤 <b>UID <a href=\"{fbLink}\">{WebUtility.HtmlEncode(uid)}</a> vừa BỊ DIE!</b>\n\n" +
+                $"📝 <b>Ghi chú:</b> {WebUtility.HtmlEncode(note ?? "")}\n" +
+                $"💰 <b>Giá:</b> {WebUtility.HtmlEncode(price ?? "")}\n" +
+                $"📡 <b>Trạng thái:</b> ✅ LIVE ➜ ❌ <b>DIE</b>\n" +
+                $"⌛️ <b>Đã LIVE trong:</b> {liveFor}\n" +
+                $"⏱ <b>Bị DIE lúc:</b> {DateTime.UtcNow:MM/dd HH:mm} UTC\n" +
+                $"🔗 <i>Nhấn vào UID để mở Facebook</i>";
+
+            var keyboard = new InlineKeyboardMarkup(new[]
+            {
+                new[]
+                {
+                    InlineKeyboardButton.WithUrl("🔗 Mở Facebook", fbLink),
+                    InlineKeyboardButton.WithCallbackData("🔁 Recheck", $"recheck:{uid}")
+                },
+                new[]
+                {
+                    InlineKeyboardButton.WithCallbackData("🧹 Gỡ khỏi danh sách", $"del:{uid}"),
+                    InlineKeyboardButton.WithCallbackData("✏️ Sửa ghi chú/giá", $"edit:{uid}")
+                }
+            });
+
+            await bot.SendMessage(chatId, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: ct);
+        }
+
+        // ========== PARSER INPUT ==========
         private static string ExtractFacebookKey(string input)
         {
             if (string.IsNullOrWhiteSpace(input)) return string.Empty;
@@ -90,11 +197,11 @@ namespace CheckLiveBot
             if (segs.Length == 0) return s;
 
             var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        "people","profile.php","posts","photos","videos","watch",
-        "permalink.php","story.php","share","events","groups",
-        "pages","pg","home.php","n"
-    };
+            {
+                "people","profile.php","posts","photos","videos","watch",
+                "permalink.php","story.php","share","events","groups",
+                "pages","pg","home.php","n"
+            };
 
             var filtered = segs.Where(seg => !reserved.Contains(seg)).ToList();
             if (filtered.Count == 0) filtered = segs.ToList();
@@ -122,6 +229,7 @@ namespace CheckLiveBot
             return filtered.Last();
         }
 
+        // ========== LỆNH ==========
         public static async Task HandleAddSingleUidAsync(ITelegramBotClient bot, long chatId, long telegramUserId, string messageText, DatabaseService db, CancellationToken ct)
         {
             try
@@ -151,7 +259,7 @@ namespace CheckLiveBot
                     return;
                 }
 
-                // Lấy "INPUT" (id/username/link) rồi chuẩn hoá thành id/username
+                // Lấy "INPUT" (id/username/link) rồi chuẩn hoá
                 var rawInput = firstPart[..firstSpaceIndex].Trim();
                 var uidPart = ExtractFacebookKey(rawInput);
 
@@ -164,13 +272,47 @@ namespace CheckLiveBot
                 var notePart = firstPart[(firstSpaceIndex + 1)..].Trim();
                 var pricePart = parts[1];
 
-                var isLive = await CheckLiveUid.CheckLiveAsync(uidPart) == "live";
+                // ✅ Check live ngay và upsert để lưu + biết trạng thái trước đó
+                var statusStr = await CheckLiveUid.CheckLiveAsync(uidPart);
+                var isLive = string.Equals(statusStr, "live", StringComparison.OrdinalIgnoreCase);
 
-                await db.SaveOrUpdateTrackedUidAsync(telegramUserId, uidPart, notePart, pricePart, isLive);
+                var (tracked, created, previousIsLive) = await db.UpsertTrackedUidAsync(
+                    telegramUserId, uidPart, notePart, pricePart, isLive);
+
+                var statusText = isLive ? "✅ <b>LIVE</b>" : "❌ <b>DIE</b>";
+                var newOrUpdate = created ? "thêm mới" : "cập nhật";
 
                 await bot.SendMessage(chatId,
-                    $"✅ Đã thêm <code>{System.Net.WebUtility.HtmlEncode(uidPart)}</code> với ghi chú \"{System.Net.WebUtility.HtmlEncode(notePart)}\" và giá {pricePart}",
+                    $"✅ Đã {newOrUpdate} <code>{WebUtility.HtmlEncode(uidPart)}</code>\n" +
+                    $"📝 {WebUtility.HtmlEncode(notePart)} | 💰 {WebUtility.HtmlEncode(pricePart)}\n" +
+                    $"📡 Trạng thái hiện tại: {statusText}",
                     parseMode: ParseMode.Html, cancellationToken: ct);
+
+                // 🔔 Nếu vừa chuyển DIE → LIVE thì báo hồi sinh
+                if (previousIsLive.HasValue && previousIsLive.Value == false && isLive)
+                {
+                    await SendDieToLiveNoticeAsync(
+                        bot,
+                        chatId,
+                        tracked.Uid,
+                        tracked.Note ?? "",
+                        tracked.Price ?? "",
+                        tracked.LastStatusChange,   // thường là "vừa xong"
+                        ct);
+                }
+
+                // 🔔 Nếu vừa chuyển LIVE → DIE thì báo DIE
+                if (previousIsLive.HasValue && previousIsLive.Value == true && !isLive)
+                {
+                    await SendLiveToDieNoticeAsync(
+                        bot,
+                        chatId,
+                        tracked.Uid,
+                        tracked.Note ?? "",
+                        tracked.Price ?? "",
+                        tracked.LastStatusChange,   // thường là "vừa xong"
+                        ct);
+                }
             }
             catch (Exception ex)
             {
@@ -193,8 +335,9 @@ namespace CheckLiveBot
             int i = 1;
             foreach (var item in list)
             {
-                var status = item.IsLive ? "✅ LIVE" : "❌ DEAD";
-                text += $"{i++}. 🆔 <code>{item.Uid}</code> - {status}\n   📝 {item.Note} | 💰 {item.Price} | ⏱ {item.LastChecked:MM/dd HH:mm}\n";
+                var status = item.IsLive ? "✅ LIVE" : "❌ DIE";
+                var changed = item.LastStatusChange.HasValue ? $" | 🔁 {item.LastStatusChange.Value:MM/dd HH:mm}" : "";
+                text += $"{i++}. 🆔 <code>{item.Uid}</code> - {status}\n   📝 {WebUtility.HtmlEncode(item.Note)} | 💰 {WebUtility.HtmlEncode(item.Price)} | ⏱ {item.LastChecked:MM/dd HH:mm}{changed}\n";
             }
 
             await bot.SendMessage(chatId, text, parseMode: ParseMode.Html, cancellationToken: ct);
@@ -210,10 +353,10 @@ namespace CheckLiveBot
                 "• Ví dụ: <code>/add https://www.facebook.com/maitrungluan VIP | 50000</code>\n\n" +
                 "📋 <b>Danh sách UID:</b>\n" +
                 "• Lệnh: <code>/list</code>\n" +
-                "• Xem tất cả UID đang theo dõi và trạng thái LIVE/DEAD mới nhất\n\n" +
+                "• Xem tất cả UID đang theo dõi và trạng thái LIVE/DIE mới nhất\n\n" +
                 "📊 <b>Thống kê:</b>\n" +
                 "• Lệnh: <code>/stats</code>\n" +
-                "• Xem tổng UID, số LIVE, số DEAD\n\n" +
+                "• Xem tổng UID, số LIVE, số DIE\n\n" +
                 "💡 <b>Lưu ý:</b>\n" +
                 "• UID phải là số hoặc username hợp lệ; link facebook sẽ được tự tách\n" +
                 "• Trạng thái được cập nhật tự động theo lịch\n" +
@@ -229,15 +372,12 @@ namespace CheckLiveBot
 
         public static async Task SendUserStatsAsync(ITelegramBotClient bot, long chatId, long telegramUserId, DatabaseService db, CancellationToken ct)
         {
-            // Lấy danh sách UID của user
             var tracked = await db.GetTrackedUidsAsync(telegramUserId);
 
-            // Xác định mốc bắt đầu dùng: lần kiểm tra sớm nhất
-            DateTime? firstUseUtc = tracked.Count > 0
+            DateTime? v = tracked.Count > 0
                 ? tracked.Min(x => (DateTime?)x.LastChecked)
                 : null;
-
-            // Chuỗi hiển thị "Đã dùng"
+            DateTime? firstUseUtc = v;
             string usedFor = "";
             if (firstUseUtc.HasValue)
             {
@@ -278,9 +418,9 @@ namespace CheckLiveBot
             {
                 foreach (var check in history.Take(10))
                 {
-                    var status = check.IsLive ? "✅ LIVE" : "❌ DEAD";
+                    var status = check.IsLive ? "✅ LIVE" : "❌ DIE";
                     var date = check.LastChecked.ToString("MM/dd HH:mm");
-                    historyText += $"🆔 <code>{System.Net.WebUtility.HtmlEncode(check.Uid)}</code> - {status} - {date}\n";
+                    historyText += $"🆔 <code>{WebUtility.HtmlEncode(check.Uid)}</code> - {status} - {date}\n";
                 }
             }
 

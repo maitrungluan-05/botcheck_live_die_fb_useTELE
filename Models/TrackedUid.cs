@@ -1,9 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CheckLiveBot.Models
 {
@@ -16,7 +12,7 @@ namespace CheckLiveBot.Models
         public int UserId { get; set; }
 
         [Required]
-        [MaxLength(20)]
+        [MaxLength(50)] // nới lên để đủ cho UID/username dài
         public string Uid { get; set; } = string.Empty;
 
         public string? Note { get; set; }
@@ -27,7 +23,16 @@ namespace CheckLiveBot.Models
 
         public DateTime LastChecked { get; set; } = DateTime.UtcNow;
 
+        // Trạng thái dạng text hiển thị (LIVE/DIE/unknown)
+        [MaxLength(10)]
+        public string LastStatus { get; set; } = "unknown";
+
+        // ✅ lần cuối đổi trạng thái (LIVE<->DIE)
+        public DateTime? LastStatusChange { get; set; }
+
+        // ✅ lần cuối đã gửi thông báo với trạng thái nào (null = chưa gửi)
+        public bool? LastNotifiedStatus { get; set; }
+
         public User User { get; set; } = null!;
     }
-
 }
