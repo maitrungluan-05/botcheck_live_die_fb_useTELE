@@ -13,18 +13,7 @@ namespace CheckLiveBot
 {
     internal class Program
     {
-<<<<<<< HEAD
-        private static ITelegramBotClient? _botClient;
-        private static CancellationTokenSource? _cts;
-        private static DatabaseService? _databaseService;
-        private static AuthorizationService? _authService;
-        private static MessageHandler? _messageHandler;
-        private static CallbackQueryHandler? _callbackHandler;
-
-        private static readonly string BotToken = "Nhập Token ở đây nè ô cố";
-=======
         private static Mutex? _singleton; // chặn mở trùng app
->>>>>>> 6a6f056 (WIP)
 
         // ===== Điền token thật vào đây =====
         private static readonly string[] Tokens = new[]
@@ -218,8 +207,4 @@ namespace CheckLiveBot
             return msg;
         }
     }
-<<<<<<< HEAD
-
-=======
->>>>>>> 6a6f056 (WIP)
 }
